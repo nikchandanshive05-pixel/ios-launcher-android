@@ -109,7 +109,7 @@ private fun LauncherRoot(
         apps = appRepository.loadLaunchableApps()
     }
 
-    val dockApps = remember(apps) { apps.take(4) }
+    val dockApps = remember(apps) { selectDefaultDockApps(apps) }
 
     BackHandler(enabled = isJiggling || showSpotlight || showControlCenter || showTweaks) {
         when {
@@ -120,15 +120,26 @@ private fun LauncherRoot(
         }
     }
 
+    var dragStartX by remember { mutableStateOf(0f) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
-                detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount > 28f && !showControlCenter && !showSpotlight) {
-                        showSpotlight = true
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        dragStartX = offset.x
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (dragAmount > 28f && !showControlCenter && !showSpotlight && !showTweaks) {
+                            if (dragStartX > size.width * 0.6f) {
+                                showControlCenter = true
+                            } else {
+                                showSpotlight = true
+                            }
+                        }
                     }
-                }
+                )
             }
     ) {
         IOSHomeScreen(
@@ -225,4 +236,36 @@ private fun LauncherRoot(
             )
         }
     }
+}
+
+private fun selectDefaultDockApps(apps: List<AppInfo>): List<AppInfo> {
+    if (apps.size <= 4) return apps
+    val priorityGroups = listOf(
+        listOf("dialer", "telecom", "phone", "contacts"),
+        listOf("chrome", "sbrowser", "browser", "firefox"),
+        listOf("messaging", "mms", "messages", "whatsapp", "telegram"),
+        listOf("camera", "gallery", "photos", "spotify", "music")
+    )
+    val selected = mutableListOf<AppInfo>()
+    val used = mutableSetOf<String>()
+    for (keywords in priorityGroups) {
+        val match = apps.firstOrNull { app ->
+            app.packageName !in used && keywords.any { kw ->
+                app.packageName.contains(kw, ignoreCase = true) ||
+                    app.label.contains(kw, ignoreCase = true)
+            }
+        }
+        if (match != null) {
+            selected.add(match)
+            used.add(match.packageName)
+        }
+    }
+    for (app in apps) {
+        if (selected.size >= 4) break
+        if (app.packageName !in used) {
+            selected.add(app)
+            used.add(app.packageName)
+        }
+    }
+    return selected
 }

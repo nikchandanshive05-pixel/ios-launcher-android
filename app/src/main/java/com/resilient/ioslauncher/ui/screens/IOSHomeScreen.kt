@@ -2,6 +2,7 @@ package com.resilient.ioslauncher.ui.screens
 
 import android.content.Context
 import android.os.BatteryManager
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,9 +26,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -240,11 +242,14 @@ private fun IOSWidgetRow(
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
     }
-    val dateText = remember {
-        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    val dayOfWeek = remember {
+        SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()).uppercase()
+    }
+    val dayNumber = remember {
+        SimpleDateFormat("d", Locale.getDefault()).format(Date())
     }
     val timeText = remember {
-        SimpleDateFormat("h:mm", Locale.getDefault()).format(Date())
+        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
     }
 
     Row(
@@ -253,91 +258,98 @@ private fun IOSWidgetRow(
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // iOS Clock + Date Widget
+        // Authentic iOS Calendar Widget
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(112.dp)
+                .height(142.dp)
                 .clip(IOSTokens.WidgetShape)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xBB1C1C1E), Color(0xCC000000))
+                        listOf(Color(0xD91C1C1E), Color(0xEA000000))
                     )
                 )
                 .clickable { onOpenControlCenter() }
-                .padding(14.dp)
+                .padding(16.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = dateText.uppercase(),
+                    text = dayOfWeek,
                     color = IOSTokens.IOSRed,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp
                 )
                 Text(
-                    text = timeText,
+                    text = dayNumber,
                     color = Color.White,
-                    fontSize = 32.sp,
+                    fontSize = 42.sp,
                     fontWeight = FontWeight.Light
                 )
                 Text(
-                    text = "Tap for Control Center",
+                    text = timeText,
                     color = Color(0x99FFFFFF),
-                    fontSize = 10.sp
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
 
-        // iOS Battery + Good Lock Tweaks Widget
+        // Authentic iOS Circular Battery Ring Widget
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(112.dp)
+                .height(142.dp)
                 .clip(IOSTokens.WidgetShape)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0x992C2C2E), Color(0xBB1C1C1E))
+                        listOf(Color(0xB32C2C2E), Color(0xCC1C1C1E))
                     )
                 )
                 .clickable { onOpenTweaks() }
-                .padding(14.dp)
+                .padding(16.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier.size(64.dp),
+                    contentAlignment = Alignment.Center
                 ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 6.dp.toPx()
+                        drawArc(
+                            color = Color(0x33FFFFFF),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = IOSTokens.IOSGreen,
+                            startAngle = -90f,
+                            sweepAngle = 360f * (batteryPct.coerceIn(0, 100) / 100f),
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                    }
                     Icon(
-                        imageVector = Icons.Filled.BatteryChargingFull,
+                        imageVector = Icons.Filled.Bolt,
                         contentDescription = "Battery",
                         tint = IOSTokens.IOSGreen,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.Tune,
-                        contentDescription = "Tweaks",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
+
                 Text(
                     text = "$batteryPct%",
                     color = Color.White,
-                    fontSize = 28.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Shizuku & Good Lock Tweaks",
-                    color = Color(0xAAFFFFFF),
-                    fontSize = 10.sp,
-                    maxLines = 1
                 )
             }
         }

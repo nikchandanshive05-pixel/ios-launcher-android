@@ -108,7 +108,7 @@ fun IOSAppIcon(
                     .clip(IOSTokens.SquircleIconShape)
                     .background(
                         if (themeMode == IconThemeMode.DARK_TINTED) Color(0xFF1C1C1E)
-                        else Color(0x22FFFFFF)
+                        else Color.Transparent
                     ),
                 contentAlignment = Alignment.Center
             ) {

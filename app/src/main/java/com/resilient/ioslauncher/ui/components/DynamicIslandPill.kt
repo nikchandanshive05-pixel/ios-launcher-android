@@ -11,13 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -47,50 +47,60 @@ fun DynamicIslandPill(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
+    val statusDotColor = when (shizukuStatus) {
+        ShizukuStatus.CONNECTED_ROOT,
+        ShizukuStatus.CONNECTED_ADB -> IOSTokens.IOSGreen
+        ShizukuStatus.PERMISSION_REQUIRED -> IOSTokens.IOSOrange
+        ShizukuStatus.NOT_INSTALLED_OR_STOPPED -> Color(0xFF3A3A3C)
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 10.dp),
+            .padding(top = 8.dp),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
-            modifier = Modifier
-                .clip(RoundedCornerShape(28.dp))
-                .background(IOSTokens.DynamicIslandBg)
-                .clickable {
-                    if (activity != null) expanded = !expanded
-                    else onOpenControlCenter()
-                }
-                .animateContentSize(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                )
-                .padding(
-                    horizontal = if (expanded) 18.dp else 14.dp,
-                    vertical = if (expanded) 12.dp else 7.dp
-                )
-        ) {
+        if (activity == null) {
+            // Compact camera-cutout-sized capsule that never collides with status bar icons
             Row(
+                modifier = Modifier
+                    .width(92.dp)
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(IOSTokens.DynamicIslandBg)
+                    .clickable { onOpenControlCenter() }
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.End
             ) {
-                val badgeColor = when (shizukuStatus) {
-                    ShizukuStatus.CONNECTED_ROOT,
-                    ShizukuStatus.CONNECTED_ADB -> IOSTokens.IOSGreen
-                    ShizukuStatus.PERMISSION_REQUIRED -> IOSTokens.IOSOrange
-                    ShizukuStatus.NOT_INSTALLED_OR_STOPPED -> Color(0xFF636366)
-                }
-
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
-                        .background(badgeColor)
+                        .background(statusDotColor)
                 )
-
-                if (activity != null) {
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(IOSTokens.DynamicIslandBg)
+                    .clickable { expanded = !expanded }
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                    .padding(
+                        horizontal = if (expanded) 18.dp else 14.dp,
+                        vertical = if (expanded) 12.dp else 7.dp
+                    )
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Filled.NotificationsActive,
                         contentDescription = null,
@@ -104,39 +114,21 @@ fun DynamicIslandPill(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width(if (expanded) 180.dp else 110.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Bolt,
-                        contentDescription = null,
-                        tint = badgeColor,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = when (shizukuStatus) {
-                            ShizukuStatus.CONNECTED_ROOT -> "Shizuku Root"
-                            ShizukuStatus.CONNECTED_ADB -> "Shizuku Active"
-                            ShizukuStatus.PERMISSION_REQUIRED -> "Grant Shizuku"
-                            ShizukuStatus.NOT_INSTALLED_OR_STOPPED -> "iOS Island"
-                        },
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium
+                        modifier = Modifier.width(if (expanded) 190.dp else 120.dp)
                     )
                 }
-            }
 
-            if (expanded && activity != null && activity.text.isNotBlank()) {
-                Spacer(modifier = Modifier.size(6.dp))
-                Text(
-                    text = activity.text,
-                    color = Color(0xCCFFFFFF),
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(230.dp)
-                )
+                if (expanded && activity.text.isNotBlank()) {
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = activity.text,
+                        color = Color(0xCCFFFFFF),
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(230.dp)
+                    )
+                }
             }
         }
     }
