@@ -44,10 +44,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.resilient.ioslauncher.model.AppCategory
 import com.resilient.ioslauncher.model.AppInfo
 import com.resilient.ioslauncher.model.LauncherTweaks
+import com.resilient.ioslauncher.ui.components.AppFolder
 import com.resilient.ioslauncher.ui.components.IOSAppIcon
+import com.resilient.ioslauncher.ui.components.IOSFolderIcon
 import com.resilient.ioslauncher.ui.theme.IOSTokens
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -66,13 +67,25 @@ fun IOSHomeScreen(
     onOpenSpotlight: () -> Unit,
     onOpenControlCenter: () -> Unit,
     onOpenTweaks: () -> Unit,
+    onOpenFolder: (AppFolder) -> Unit,
     onDoubleTapLock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val perPage = tweaks.gridColumns * 5
-    val homeApps = remember(apps, dockApps) {
+    val googleApps = remember(apps, dockApps) {
         val dockPkgs = dockApps.map { it.packageName }.toSet()
-        apps.filterNot { it.packageName in dockPkgs }
+        apps.filter {
+            it.packageName !in dockPkgs &&
+                (it.packageName.startsWith("com.google.android") || it.packageName == "com.android.vending")
+        }
+    }
+    val googleFolder = remember(googleApps) {
+        if (googleApps.size >= 2) AppFolder("google", "Google", googleApps) else null
+    }
+    val homeApps = remember(apps, dockApps, googleFolder) {
+        val dockPkgs = dockApps.map { it.packageName }.toSet()
+        val folderPkgs = googleFolder?.apps?.map { it.packageName }?.toSet().orEmpty()
+        apps.filterNot { it.packageName in dockPkgs || it.packageName in folderPkgs }
     }
     val appPages = remember(homeApps, perPage) {
         val chunks = homeApps.chunked(perPage)
@@ -122,6 +135,16 @@ fun IOSHomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        if (pageIndex == 0 && googleFolder != null) {
+                            item(key = "folder_google") {
+                                IOSFolderIcon(
+                                    folder = googleFolder,
+                                    showLabel = !tweaks.hideLabels,
+                                    themeMode = tweaks.iconThemeMode,
+                                    onClick = { onOpenFolder(googleFolder) }
+                                )
+                            }
+                        }
                         items(
                             items = appPages[pageIndex],
                             key = { it.packageName }

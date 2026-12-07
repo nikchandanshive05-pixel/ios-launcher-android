@@ -38,9 +38,12 @@ import com.resilient.ioslauncher.model.LauncherTweaks
 import com.resilient.ioslauncher.service.DynamicIslandNotificationService
 import com.resilient.ioslauncher.service.EdgeGestureAccessibilityService
 import com.resilient.ioslauncher.shizuku.ShizukuManager
+import com.resilient.ioslauncher.ui.components.AppFolder
 import com.resilient.ioslauncher.ui.components.DynamicIslandPill
+import com.resilient.ioslauncher.ui.components.IOSFolderOverlay
 import com.resilient.ioslauncher.ui.screens.ControlCenterOverlay
 import com.resilient.ioslauncher.ui.screens.IOSHomeScreen
+import com.resilient.ioslauncher.ui.screens.IOSLockScreenOverlay
 import com.resilient.ioslauncher.ui.screens.SpotlightOverlay
 import com.resilient.ioslauncher.ui.screens.TweaksSheet
 
@@ -107,6 +110,8 @@ private fun LauncherRoot(
     var showSpotlight by remember { mutableStateOf(false) }
     var showControlCenter by remember { mutableStateOf(false) }
     var showTweaks by remember { mutableStateOf(false) }
+    var showLockScreen by remember { mutableStateOf(false) }
+    var openFolder by remember { mutableStateOf<AppFolder?>(null) }
 
     val shizukuStatus by shizukuManager.status.collectAsState()
     val islandActivity by DynamicIslandNotificationService.latestActivity.collectAsState()
@@ -117,8 +122,10 @@ private fun LauncherRoot(
 
     val dockApps = remember(apps) { selectDefaultDockApps(apps) }
 
-    BackHandler(enabled = isJiggling || showSpotlight || showControlCenter || showTweaks) {
+    BackHandler(enabled = isJiggling || showSpotlight || showControlCenter || showTweaks || showLockScreen || openFolder != null) {
         when {
+            showLockScreen -> showLockScreen = false
+            openFolder != null -> openFolder = null
             showTweaks -> showTweaks = false
             showControlCenter -> showControlCenter = false
             showSpotlight -> showSpotlight = false
@@ -126,7 +133,7 @@ private fun LauncherRoot(
         }
     }
 
-    val overlayOpen = showControlCenter || showSpotlight || showTweaks
+    val overlayOpen = showControlCenter || showSpotlight || showTweaks || showLockScreen || openFolder != null
     val backdropBlur by animateDpAsState(
         targetValue = if (overlayOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 24.dp else 0.dp,
         label = "ios_backdrop_blur"
@@ -183,6 +190,7 @@ private fun LauncherRoot(
                 onOpenSpotlight = { showSpotlight = true },
                 onOpenControlCenter = { showControlCenter = true },
                 onOpenTweaks = { showTweaks = true },
+                onOpenFolder = { openFolder = it },
                 onDoubleTapLock = {
                     if (!shizukuManager.lockScreen()) {
                         EdgeGestureAccessibilityService.instance?.triggerLockScreen()
@@ -239,12 +247,37 @@ private fun LauncherRoot(
                     }
                 },
                 onLockScreen = {
-                    if (!shizukuManager.lockScreen()) {
-                        EdgeGestureAccessibilityService.instance?.triggerLockScreen()
-                    }
+                    showControlCenter = false
+                    showLockScreen = true
                 },
                 onOpenTweaks = { showTweaks = true },
                 onDismiss = { showControlCenter = false }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = openFolder != null,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            openFolder?.let { folder ->
+                IOSFolderOverlay(
+                    folder = folder,
+                    themeMode = tweaks.iconThemeMode,
+                    onLaunchApp = onLaunchApp,
+                    onDismiss = { openFolder = null }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showLockScreen,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it }
+        ) {
+            IOSLockScreenOverlay(
+                latestNotification = islandActivity,
+                onUnlock = { showLockScreen = false }
             )
         }
 
