@@ -100,11 +100,25 @@ fun TweaksSheet(
             if (shizukuStatus != ShizukuStatus.CONNECTED_ADB &&
                 shizukuStatus != ShizukuStatus.CONNECTED_ROOT
             ) {
-                Button(
-                    onClick = onRequestShizuku,
-                    colors = ButtonDefaults.buttonColors(containerColor = IOSTokens.IOSBlue)
-                ) {
-                    Text("Connect / Grant Shizuku")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onRequestShizuku,
+                        colors = ButtonDefaults.buttonColors(containerColor = IOSTokens.IOSBlue)
+                    ) {
+                        Text("Connect / Grant Shizuku")
+                    }
+                    Button(
+                        onClick = {
+                            val launch = context.packageManager
+                                .getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                            if (launch != null) {
+                                context.startActivity(launch)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2C2C2E))
+                    ) {
+                        Text("Open Shizuku App")
+                    }
                 }
             }
         }

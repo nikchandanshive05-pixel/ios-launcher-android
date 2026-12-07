@@ -2,6 +2,7 @@ package com.resilient.ioslauncher
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -9,11 +10,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -25,7 +28,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import com.resilient.ioslauncher.data.AppRepository
 import com.resilient.ioslauncher.model.AppInfo
 import com.resilient.ioslauncher.model.LauncherTweaks
@@ -120,52 +126,77 @@ private fun LauncherRoot(
         }
     }
 
-    var dragStartX by remember { mutableStateOf(0f) }
+    val overlayOpen = showControlCenter || showSpotlight || showTweaks
+    val backdropBlur by animateDpAsState(
+        targetValue = if (overlayOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 24.dp else 0.dp,
+        label = "ios_backdrop_blur"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragStart = { offset ->
-                        dragStartX = offset.x
-                    },
-                    onVerticalDrag = { _, dragAmount ->
-                        if (dragAmount > 28f && !showControlCenter && !showSpotlight && !showTweaks) {
-                            if (dragStartX > size.width * 0.6f) {
+            .pointerInput(overlayOpen) {
+                if (overlayOpen) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    var triggered = false
+                    while (!triggered) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dy = change.position.y - startY
+                        val dx = kotlin.math.abs(change.position.x - startX)
+                        if (dy > 75f && dy > dx * 1.4f) {
+                            triggered = true
+                            change.consume()
+                            if (startX > size.width * 0.6f) {
                                 showControlCenter = true
                             } else {
                                 showSpotlight = true
                             }
                         }
                     }
-                )
-            }
-    ) {
-        IOSHomeScreen(
-            apps = apps,
-            dockApps = dockApps,
-            tweaks = tweaks,
-            isJiggling = isJiggling,
-            onToggleJiggle = { isJiggling = it },
-            onLaunchApp = onLaunchApp,
-            onRemoveApp = onRemoveApp,
-            onOpenSpotlight = { showSpotlight = true },
-            onOpenControlCenter = { showControlCenter = true },
-            onOpenTweaks = { showTweaks = true },
-            onDoubleTapLock = {
-                if (!shizukuManager.lockScreen()) {
-                    EdgeGestureAccessibilityService.instance?.triggerLockScreen()
                 }
             }
-        )
-
-        if (tweaks.showDynamicIsland) {
-            DynamicIslandPill(
-                activity = islandActivity,
-                shizukuStatus = shizukuStatus,
-                onOpenControlCenter = { showControlCenter = true }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropBlur > 0.dp) {
+                        Modifier.blur(backdropBlur)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            IOSHomeScreen(
+                apps = apps,
+                dockApps = dockApps,
+                tweaks = tweaks,
+                isJiggling = isJiggling,
+                onToggleJiggle = { isJiggling = it },
+                onLaunchApp = onLaunchApp,
+                onRemoveApp = onRemoveApp,
+                onOpenSpotlight = { showSpotlight = true },
+                onOpenControlCenter = { showControlCenter = true },
+                onOpenTweaks = { showTweaks = true },
+                onDoubleTapLock = {
+                    if (!shizukuManager.lockScreen()) {
+                        EdgeGestureAccessibilityService.instance?.triggerLockScreen()
+                    }
+                }
             )
+
+            if (tweaks.showDynamicIsland) {
+                DynamicIslandPill(
+                    activity = islandActivity,
+                    shizukuStatus = shizukuStatus,
+                    onOpenControlCenter = { showControlCenter = true }
+                )
+            }
         }
 
         AnimatedVisibility(
