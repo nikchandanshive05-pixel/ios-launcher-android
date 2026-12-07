@@ -1,0 +1,228 @@
+package com.resilient.ioslauncher
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import com.resilient.ioslauncher.data.AppRepository
+import com.resilient.ioslauncher.model.AppInfo
+import com.resilient.ioslauncher.model.LauncherTweaks
+import com.resilient.ioslauncher.service.DynamicIslandNotificationService
+import com.resilient.ioslauncher.service.EdgeGestureAccessibilityService
+import com.resilient.ioslauncher.shizuku.ShizukuManager
+import com.resilient.ioslauncher.ui.components.DynamicIslandPill
+import com.resilient.ioslauncher.ui.screens.ControlCenterOverlay
+import com.resilient.ioslauncher.ui.screens.IOSHomeScreen
+import com.resilient.ioslauncher.ui.screens.SpotlightOverlay
+import com.resilient.ioslauncher.ui.screens.TweaksSheet
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var shizukuManager: ShizukuManager
+    private lateinit var appRepository: AppRepository
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        shizukuManager = ShizukuManager(this)
+        appRepository = AppRepository(this)
+
+        setContent {
+            LauncherRoot(
+                appRepository = appRepository,
+                shizukuManager = shizukuManager,
+                onLaunchApp = { launchApp(it) },
+                onRemoveApp = { removeOrHideApp(it) },
+                onFallbackSettings = { action -> startActivity(Intent(action)) }
+            )
+        }
+    }
+
+    private fun launchApp(app: AppInfo) {
+        val intent = packageManager.getLaunchIntentForPackage(app.packageName) ?: return
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+    }
+
+    private fun removeOrHideApp(app: AppInfo) {
+        val handledByShizuku = if (app.isSystemApp) {
+            shizukuManager.setAppHidden(app.packageName, true)
+        } else {
+            shizukuManager.uninstallSilently(app.packageName)
+        }
+        if (!handledByShizuku) {
+            val uninstallIntent = Intent(Intent.ACTION_DELETE).apply {
+                data = Uri.parse("package:${app.packageName}")
+            }
+            startActivity(uninstallIntent)
+        }
+    }
+}
+
+@Composable
+private fun LauncherRoot(
+    appRepository: AppRepository,
+    shizukuManager: ShizukuManager,
+    onLaunchApp: (AppInfo) -> Unit,
+    onRemoveApp: (AppInfo) -> Unit,
+    onFallbackSettings: (String) -> Unit
+) {
+    DisposableEffect(shizukuManager) {
+        shizukuManager.startListening()
+        onDispose { shizukuManager.stopListening() }
+    }
+
+    var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+    var tweaks by remember { mutableStateOf(LauncherTweaks()) }
+    var isJiggling by remember { mutableStateOf(false) }
+    var showSpotlight by remember { mutableStateOf(false) }
+    var showControlCenter by remember { mutableStateOf(false) }
+    var showTweaks by remember { mutableStateOf(false) }
+
+    val shizukuStatus by shizukuManager.status.collectAsState()
+    val islandActivity by DynamicIslandNotificationService.latestActivity.collectAsState()
+
+    LaunchedEffect(Unit) {
+        apps = appRepository.loadLaunchableApps()
+    }
+
+    val dockApps = remember(apps) { apps.take(4) }
+
+    BackHandler(enabled = isJiggling || showSpotlight || showControlCenter || showTweaks) {
+        when {
+            showTweaks -> showTweaks = false
+            showControlCenter -> showControlCenter = false
+            showSpotlight -> showSpotlight = false
+            isJiggling -> isJiggling = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectVerticalDragGestures { _, dragAmount ->
+                    if (dragAmount > 28f && !showControlCenter && !showSpotlight) {
+                        showSpotlight = true
+                    }
+                }
+            }
+    ) {
+        IOSHomeScreen(
+            apps = apps,
+            dockApps = dockApps,
+            tweaks = tweaks,
+            isJiggling = isJiggling,
+            onToggleJiggle = { isJiggling = it },
+            onLaunchApp = onLaunchApp,
+            onRemoveApp = onRemoveApp,
+            onOpenSpotlight = { showSpotlight = true },
+            onOpenControlCenter = { showControlCenter = true },
+            onOpenTweaks = { showTweaks = true },
+            onDoubleTapLock = {
+                if (!shizukuManager.lockScreen()) {
+                    EdgeGestureAccessibilityService.instance?.triggerLockScreen()
+                }
+            }
+        )
+
+        if (tweaks.showDynamicIsland) {
+            DynamicIslandPill(
+                activity = islandActivity,
+                shizukuStatus = shizukuStatus,
+                onOpenControlCenter = { showControlCenter = true }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showSpotlight,
+            enter = fadeIn() + slideInVertically { -it / 4 },
+            exit = fadeOut() + slideOutVertically { -it / 4 }
+        ) {
+            SpotlightOverlay(
+                apps = apps,
+                onLaunchApp = onLaunchApp,
+                onDismiss = { showSpotlight = false }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showControlCenter,
+            enter = fadeIn() + slideInVertically { -it / 3 },
+            exit = fadeOut() + slideOutVertically { -it / 3 }
+        ) {
+            ControlCenterOverlay(
+                shizukuStatus = shizukuStatus,
+                onToggleWifi = { enabled ->
+                    if (!shizukuManager.setWifiEnabled(enabled)) {
+                        onFallbackSettings(Settings.ACTION_WIFI_SETTINGS)
+                    }
+                },
+                onToggleMobileData = { enabled ->
+                    if (!shizukuManager.setMobileDataEnabled(enabled)) {
+                        onFallbackSettings(Settings.ACTION_DATA_ROAMING_SETTINGS)
+                    }
+                },
+                onToggleBluetooth = { enabled ->
+                    if (!shizukuManager.setBluetoothEnabled(enabled)) {
+                        onFallbackSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
+                    }
+                },
+                onToggleAirplane = { enabled ->
+                    if (!shizukuManager.setAirplaneModeEnabled(enabled)) {
+                        onFallbackSettings(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+                    }
+                },
+                onLockScreen = {
+                    if (!shizukuManager.lockScreen()) {
+                        EdgeGestureAccessibilityService.instance?.triggerLockScreen()
+                    }
+                },
+                onOpenTweaks = { showTweaks = true },
+                onDismiss = { showControlCenter = false }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showTweaks,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 }
+        ) {
+            TweaksSheet(
+                tweaks = tweaks,
+                shizukuStatus = shizukuStatus,
+                onUpdateTweaks = { updated ->
+                    if (updated.cleanStatusBarViaShizuku != tweaks.cleanStatusBarViaShizuku) {
+                        shizukuManager.setCleanStatusBar(updated.cleanStatusBarViaShizuku)
+                    }
+                    tweaks = updated
+                },
+                onRequestShizuku = { shizukuManager.requestPermission() },
+                onDismiss = { showTweaks = false }
+            )
+        }
+    }
+}
