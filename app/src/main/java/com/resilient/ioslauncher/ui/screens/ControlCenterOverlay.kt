@@ -21,14 +21,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AirplanemodeActive
+import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -53,17 +58,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.resilient.ioslauncher.shizuku.QuickSystemState
 import com.resilient.ioslauncher.shizuku.ShizukuStatus
 import com.resilient.ioslauncher.ui.theme.IOSTokens
 
 @Composable
 fun ControlCenterOverlay(
     shizukuStatus: ShizukuStatus,
+    initialSystemState: QuickSystemState?,
     onToggleWifi: (Boolean) -> Unit,
     onToggleMobileData: (Boolean) -> Unit,
     onToggleBluetooth: (Boolean) -> Unit,
     onToggleAirplane: (Boolean) -> Unit,
+    onToggleDarkMode: (Boolean) -> Unit,
+    onToggleAutoRotate: (Boolean) -> Unit,
+    onToggleDnd: (Boolean) -> Unit,
+    onToggleLowPower: (Boolean) -> Unit,
+    onSetBrightness: (Int) -> Unit,
     onLockScreen: () -> Unit,
+    onOpenStandBy: () -> Unit,
     onOpenTweaks: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -73,10 +86,14 @@ fun ControlCenterOverlay(
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
 
-    var wifiOn by remember { mutableStateOf(true) }
-    var dataOn by remember { mutableStateOf(true) }
-    var btOn by remember { mutableStateOf(false) }
-    var airplaneOn by remember { mutableStateOf(false) }
+    var wifiOn by remember(initialSystemState) { mutableStateOf(initialSystemState?.wifiEnabled ?: true) }
+    var dataOn by remember(initialSystemState) { mutableStateOf(initialSystemState?.mobileDataEnabled ?: true) }
+    var btOn by remember(initialSystemState) { mutableStateOf(initialSystemState?.bluetoothEnabled ?: false) }
+    var airplaneOn by remember(initialSystemState) { mutableStateOf(initialSystemState?.airplaneModeEnabled ?: false) }
+    var darkModeOn by remember(initialSystemState) { mutableStateOf(initialSystemState?.darkModeEnabled ?: true) }
+    var autoRotateOn by remember(initialSystemState) { mutableStateOf(initialSystemState?.autoRotateEnabled ?: false) }
+    var dndOn by remember(initialSystemState) { mutableStateOf(initialSystemState?.dndEnabled ?: false) }
+    var lowPowerOn by remember(initialSystemState) { mutableStateOf(initialSystemState?.lowPowerEnabled ?: false) }
     var torchOn by remember { mutableStateOf(false) }
 
     val maxVol = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
@@ -85,7 +102,9 @@ fun ControlCenterOverlay(
             audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) / maxVol.toFloat()
         )
     }
-    var brightnessLevel by remember { mutableFloatStateOf(0.65f) }
+    var brightnessLevel by remember(initialSystemState) {
+        mutableFloatStateOf(((initialSystemState?.brightness ?: 160) / 255f).coerceIn(0.05f, 1f))
+    }
 
     Box(
         modifier = modifier
@@ -242,7 +261,10 @@ fun ControlCenterOverlay(
                     )
                     Slider(
                         value = brightnessLevel,
-                        onValueChange = { brightnessLevel = it },
+                        onValueChange = { value ->
+                            brightnessLevel = value
+                            onSetBrightness((value * 255f).toInt().coerceIn(1, 255))
+                        },
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
                             activeTrackColor = Color.White,
@@ -277,6 +299,58 @@ fun ControlCenterOverlay(
                             .weight(1f)
                             .padding(start = 10.dp)
                     )
+                }
+            }
+
+            // Shizuku Extended System Toggles (Focus, Dark Mode, Rotation, Low Power, StandBy)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ControlSquareAction(
+                    icon = Icons.Filled.DoNotDisturbOn,
+                    label = "Focus",
+                    active = dndOn,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    dndOn = !dndOn
+                    onToggleDnd(dndOn)
+                }
+                ControlSquareAction(
+                    icon = Icons.Filled.DarkMode,
+                    label = "Dark",
+                    active = darkModeOn,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    darkModeOn = !darkModeOn
+                    onToggleDarkMode(darkModeOn)
+                }
+                ControlSquareAction(
+                    icon = Icons.Filled.ScreenRotation,
+                    label = "Rotate",
+                    active = autoRotateOn,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    autoRotateOn = !autoRotateOn
+                    onToggleAutoRotate(autoRotateOn)
+                }
+                ControlSquareAction(
+                    icon = Icons.Filled.BatterySaver,
+                    label = "Saver",
+                    active = lowPowerOn,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    lowPowerOn = !lowPowerOn
+                    onToggleLowPower(lowPowerOn)
+                }
+                ControlSquareAction(
+                    icon = Icons.Filled.Bedtime,
+                    label = "StandBy",
+                    active = false,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    onDismiss()
+                    onOpenStandBy()
                 }
             }
 

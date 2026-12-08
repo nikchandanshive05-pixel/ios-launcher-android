@@ -37,6 +37,7 @@ import com.resilient.ioslauncher.model.AppInfo
 import com.resilient.ioslauncher.model.LauncherTweaks
 import com.resilient.ioslauncher.service.DynamicIslandNotificationService
 import com.resilient.ioslauncher.service.EdgeGestureAccessibilityService
+import com.resilient.ioslauncher.shizuku.QuickSystemState
 import com.resilient.ioslauncher.shizuku.ShizukuManager
 import com.resilient.ioslauncher.ui.components.AppFolder
 import com.resilient.ioslauncher.ui.components.DynamicIslandPill
@@ -44,6 +45,7 @@ import com.resilient.ioslauncher.ui.components.IOSFolderOverlay
 import com.resilient.ioslauncher.ui.screens.ControlCenterOverlay
 import com.resilient.ioslauncher.ui.screens.IOSHomeScreen
 import com.resilient.ioslauncher.ui.screens.IOSLockScreenOverlay
+import com.resilient.ioslauncher.ui.screens.IOSStandByOverlay
 import com.resilient.ioslauncher.ui.screens.SpotlightOverlay
 import com.resilient.ioslauncher.ui.screens.TweaksSheet
 
@@ -111,7 +113,9 @@ private fun LauncherRoot(
     var showControlCenter by remember { mutableStateOf(false) }
     var showTweaks by remember { mutableStateOf(false) }
     var showLockScreen by remember { mutableStateOf(false) }
+    var showStandBy by remember { mutableStateOf(false) }
     var openFolder by remember { mutableStateOf<AppFolder?>(null) }
+    var quickSystemState by remember { mutableStateOf<QuickSystemState?>(null) }
 
     val shizukuStatus by shizukuManager.status.collectAsState()
     val islandActivity by DynamicIslandNotificationService.latestActivity.collectAsState()
@@ -120,10 +124,17 @@ private fun LauncherRoot(
         apps = appRepository.loadLaunchableApps()
     }
 
+    LaunchedEffect(showControlCenter, shizukuStatus) {
+        if (showControlCenter) {
+            quickSystemState = shizukuManager.getQuickSystemState()
+        }
+    }
+
     val dockApps = remember(apps) { selectDefaultDockApps(apps) }
 
-    BackHandler(enabled = isJiggling || showSpotlight || showControlCenter || showTweaks || showLockScreen || openFolder != null) {
+    BackHandler(enabled = isJiggling || showSpotlight || showControlCenter || showTweaks || showLockScreen || showStandBy || openFolder != null) {
         when {
+            showStandBy -> showStandBy = false
             showLockScreen -> showLockScreen = false
             openFolder != null -> openFolder = null
             showTweaks -> showTweaks = false
@@ -133,7 +144,7 @@ private fun LauncherRoot(
         }
     }
 
-    val overlayOpen = showControlCenter || showSpotlight || showTweaks || showLockScreen || openFolder != null
+    val overlayOpen = showControlCenter || showSpotlight || showTweaks || showLockScreen || showStandBy || openFolder != null
     val backdropBlur by animateDpAsState(
         targetValue = if (overlayOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 24.dp else 0.dp,
         label = "ios_backdrop_blur"
@@ -190,6 +201,7 @@ private fun LauncherRoot(
                 onOpenSpotlight = { showSpotlight = true },
                 onOpenControlCenter = { showControlCenter = true },
                 onOpenTweaks = { showTweaks = true },
+                onOpenStandBy = { showStandBy = true },
                 onOpenFolder = { openFolder = it },
                 onDoubleTapLock = {
                     if (!shizukuManager.lockScreen()) {
@@ -226,6 +238,7 @@ private fun LauncherRoot(
         ) {
             ControlCenterOverlay(
                 shizukuStatus = shizukuStatus,
+                initialSystemState = quickSystemState,
                 onToggleWifi = { enabled ->
                     if (!shizukuManager.setWifiEnabled(enabled)) {
                         onFallbackSettings(Settings.ACTION_WIFI_SETTINGS)
@@ -246,10 +259,34 @@ private fun LauncherRoot(
                         onFallbackSettings(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
                     }
                 },
+                onToggleDarkMode = { enabled ->
+                    if (!shizukuManager.setDarkModeEnabled(enabled)) {
+                        onFallbackSettings(Settings.ACTION_DISPLAY_SETTINGS)
+                    }
+                },
+                onToggleAutoRotate = { enabled ->
+                    if (!shizukuManager.setAutoRotateEnabled(enabled)) {
+                        onFallbackSettings(Settings.ACTION_DISPLAY_SETTINGS)
+                    }
+                },
+                onToggleDnd = { enabled ->
+                    if (!shizukuManager.setDndEnabled(enabled)) {
+                        onFallbackSettings(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                    }
+                },
+                onToggleLowPower = { enabled ->
+                    if (!shizukuManager.setLowPowerModeEnabled(enabled)) {
+                        onFallbackSettings(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+                    }
+                },
+                onSetBrightness = { level ->
+                    shizukuManager.setScreenBrightness(level)
+                },
                 onLockScreen = {
                     showControlCenter = false
                     showLockScreen = true
                 },
+                onOpenStandBy = { showStandBy = true },
                 onOpenTweaks = { showTweaks = true },
                 onDismiss = { showControlCenter = false }
             )
@@ -282,6 +319,16 @@ private fun LauncherRoot(
         }
 
         AnimatedVisibility(
+            visible = showStandBy,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            IOSStandByOverlay(
+                onDismiss = { showStandBy = false }
+            )
+        }
+
+        AnimatedVisibility(
             visible = showTweaks,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 }
@@ -296,6 +343,7 @@ private fun LauncherRoot(
                     tweaks = updated
                 },
                 onRequestShizuku = { shizukuManager.requestPermission() },
+                onGrantAllPrivileges = { shizukuManager.grantAllLauncherPrivileges() },
                 onDismiss = { showTweaks = false }
             )
         }

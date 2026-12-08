@@ -28,10 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +49,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.resilient.ioslauncher.data.WeatherRepository
+import com.resilient.ioslauncher.data.WeatherSnapshot
 import com.resilient.ioslauncher.model.AppInfo
 import com.resilient.ioslauncher.model.LauncherTweaks
 import com.resilient.ioslauncher.ui.components.AppFolder
@@ -67,6 +74,7 @@ fun IOSHomeScreen(
     onOpenSpotlight: () -> Unit,
     onOpenControlCenter: () -> Unit,
     onOpenTweaks: () -> Unit,
+    onOpenStandBy: () -> Unit,
     onOpenFolder: (AppFolder) -> Unit,
     onDoubleTapLock: () -> Unit,
     modifier: Modifier = Modifier
@@ -124,7 +132,8 @@ fun IOSHomeScreen(
                     if (pageIndex == 0) {
                         IOSWidgetRow(
                             onOpenControlCenter = onOpenControlCenter,
-                            onOpenTweaks = onOpenTweaks
+                            onOpenTweaks = onOpenTweaks,
+                            onOpenStandBy = onOpenStandBy
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                     }
@@ -258,15 +267,20 @@ fun IOSHomeScreen(
 @Composable
 private fun IOSWidgetRow(
     onOpenControlCenter: () -> Unit,
-    onOpenTweaks: () -> Unit
+    onOpenTweaks: () -> Unit,
+    onOpenStandBy: () -> Unit
 ) {
     val context = LocalContext.current
+    var weather by remember { mutableStateOf<WeatherSnapshot?>(null) }
+    LaunchedEffect(Unit) {
+        weather = WeatherRepository.fetchCurrentWeather()
+    }
     val batteryPct = remember {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
     }
     val dayOfWeek = remember {
-        SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()).uppercase()
+        SimpleDateFormat("EEE", Locale.getDefault()).format(Date()).uppercase()
     }
     val dayNumber = remember {
         SimpleDateFormat("d", Locale.getDefault()).format(Date())
@@ -279,13 +293,13 @@ private fun IOSWidgetRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Authentic iOS Calendar Widget
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(142.dp)
+                .height(126.dp)
                 .clip(IOSTokens.WidgetShape)
                 .background(
                     Brush.verticalGradient(
@@ -293,7 +307,7 @@ private fun IOSWidgetRow(
                     )
                 )
                 .clickable { onOpenControlCenter() }
-                .padding(16.dp)
+                .padding(14.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -302,21 +316,74 @@ private fun IOSWidgetRow(
                 Text(
                     text = dayOfWeek,
                     color = IOSTokens.IOSRed,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.6.sp
                 )
                 Text(
                     text = dayNumber,
                     color = Color.White,
-                    fontSize = 42.sp,
+                    fontSize = 36.sp,
                     fontWeight = FontWeight.Light
                 )
                 Text(
                     text = timeText,
                     color = Color(0x99FFFFFF),
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        // Live iOS Weather Widget (tap for StandBy Mode)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(126.dp)
+                .clip(IOSTokens.WidgetShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xD91B3A5C), Color(0xEA0B1E36))
+                    )
+                )
+                .clickable { onOpenStandBy() }
+                .padding(14.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = weather?.locationLabel ?: "Weather",
+                        color = Color(0xCCFFFFFF),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.WbSunny,
+                        contentDescription = "Weather",
+                        tint = IOSTokens.IOSOrange,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = weather?.let { "${it.temperatureC}°" } ?: "--°",
+                    color = Color.White,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Light
+                )
+                Text(
+                    text = weather?.condition ?: "StandBy",
+                    color = Color(0xB3FFFFFF),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
                 )
             }
         }
@@ -325,7 +392,7 @@ private fun IOSWidgetRow(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(142.dp)
+                .height(126.dp)
                 .clip(IOSTokens.WidgetShape)
                 .background(
                     Brush.verticalGradient(
@@ -333,18 +400,18 @@ private fun IOSWidgetRow(
                     )
                 )
                 .clickable { onOpenTweaks() }
-                .padding(16.dp)
+                .padding(14.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Box(
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(52.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokeWidth = 6.dp.toPx()
+                        val strokeWidth = 5.dp.toPx()
                         drawArc(
                             color = Color(0x33FFFFFF),
                             startAngle = -90f,
@@ -364,14 +431,14 @@ private fun IOSWidgetRow(
                         imageVector = Icons.Filled.Bolt,
                         contentDescription = "Battery",
                         tint = IOSTokens.IOSGreen,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 Text(
                     text = "$batteryPct%",
                     color = Color.White,
-                    fontSize = 26.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }

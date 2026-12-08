@@ -18,6 +18,18 @@ enum class ShizukuStatus {
     CONNECTED_ROOT
 }
 
+data class QuickSystemState(
+    val wifiEnabled: Boolean = true,
+    val mobileDataEnabled: Boolean = true,
+    val bluetoothEnabled: Boolean = false,
+    val airplaneModeEnabled: Boolean = false,
+    val darkModeEnabled: Boolean = true,
+    val autoRotateEnabled: Boolean = false,
+    val dndEnabled: Boolean = false,
+    val lowPowerEnabled: Boolean = false,
+    val brightness: Int = 160
+)
+
 class ShizukuManager(private val context: Context) {
 
     companion object {
@@ -167,4 +179,63 @@ class ShizukuManager(private val context: Context) {
 
     fun setAppHidden(packageName: String, hidden: Boolean): Boolean =
         runCatching { bridge?.setAppHidden(packageName, hidden) == true }.getOrDefault(false)
+
+    fun setDarkModeEnabled(enabled: Boolean): Boolean =
+        runCatching { bridge?.setDarkModeEnabled(enabled) == true }.getOrDefault(false)
+
+    fun setAutoRotateEnabled(enabled: Boolean): Boolean =
+        runCatching { bridge?.setAutoRotateEnabled(enabled) == true }.getOrDefault(false)
+
+    fun setDndEnabled(enabled: Boolean): Boolean =
+        runCatching { bridge?.setDndEnabled(enabled) == true }.getOrDefault(false)
+
+    fun setLowPowerModeEnabled(enabled: Boolean): Boolean =
+        runCatching { bridge?.setLowPowerModeEnabled(enabled) == true }.getOrDefault(false)
+
+    fun setScreenBrightness(value0To255: Int): Boolean =
+        runCatching { bridge?.setScreenBrightness(value0To255) == true }.getOrDefault(false)
+
+    fun expandStatusBarPanel(settingsPanel: Boolean): Boolean =
+        runCatching { bridge?.expandStatusBarPanel(settingsPanel) == true }.getOrDefault(false)
+
+    fun getQuickSystemState(): QuickSystemState? {
+        val raw = runCatching { bridge?.quickSystemState }.getOrNull().orEmpty()
+        val parts = raw.split(",")
+        if (parts.size < 9) return null
+        return QuickSystemState(
+            wifiEnabled = parts[0].toBoolean(),
+            mobileDataEnabled = parts[1].toBoolean(),
+            bluetoothEnabled = parts[2].toBoolean(),
+            airplaneModeEnabled = parts[3].toBoolean(),
+            darkModeEnabled = parts[4].toBoolean(),
+            autoRotateEnabled = parts[5].toBoolean(),
+            dndEnabled = parts[6].toBoolean(),
+            lowPowerEnabled = parts[7].toBoolean(),
+            brightness = parts[8].toIntOrNull()?.coerceIn(1, 255) ?: 160
+        )
+    }
+
+    /**
+     * Grants elevated launcher & Dynamic Island permissions in one shot via Shizuku:
+     * Usage Stats, System Alert Window, Write Secure Settings, and Notification Listener.
+     */
+    fun grantAllLauncherPrivileges(): Int {
+        val b = bridge ?: return 0
+        var grantedCount = 0
+        val pkg = context.packageName
+        if (runCatching { b.grantRuntimePermission(pkg, "android.permission.WRITE_SECURE_SETTINGS") }.getOrDefault(false)) {
+            grantedCount++
+        }
+        if (runCatching { b.grantSpecialAppOp(pkg, "GET_USAGE_STATS", "allow") }.getOrDefault(false)) {
+            grantedCount++
+        }
+        if (runCatching { b.grantSpecialAppOp(pkg, "SYSTEM_ALERT_WINDOW", "allow") }.getOrDefault(false)) {
+            grantedCount++
+        }
+        val listener = "$pkg/com.resilient.ioslauncher.service.DynamicIslandNotificationService"
+        if (runCatching { b.allowNotificationListener(listener) }.getOrDefault(false)) {
+            grantedCount++
+        }
+        return grantedCount
+    }
 }

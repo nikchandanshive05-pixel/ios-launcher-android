@@ -20,6 +20,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,10 +43,12 @@ fun TweaksSheet(
     shizukuStatus: ShizukuStatus,
     onUpdateTweaks: (LauncherTweaks) -> Unit,
     onRequestShizuku: () -> Unit,
+    onGrantAllPrivileges: () -> Int,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var privilegeGrantMessage by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
@@ -119,6 +125,23 @@ fun TweaksSheet(
                     ) {
                         Text("Open Shizuku App")
                     }
+                }
+            } else {
+                Button(
+                    onClick = {
+                        val count = onGrantAllPrivileges()
+                        privilegeGrantMessage = "Granted $count/4 privileged permissions via Shizuku (Overlay, Usage Stats, Secure Settings, Dynamic Island Listener)."
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = IOSTokens.IOSGreen)
+                ) {
+                    Text("Auto-Grant All Launcher Permissions")
+                }
+                privilegeGrantMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = IOSTokens.IOSGreen,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }

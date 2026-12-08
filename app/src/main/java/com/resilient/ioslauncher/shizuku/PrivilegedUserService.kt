@@ -38,6 +38,52 @@ class PrivilegedUserService @Keep constructor() : IPrivilegedBridge.Stub() {
         return putOk && broadcastOk
     }
 
+    override fun setDarkModeEnabled(enabled: Boolean): Boolean {
+        val mode = if (enabled) "yes" else "no"
+        return runShell("cmd uimode night $mode")
+    }
+
+    override fun setAutoRotateEnabled(enabled: Boolean): Boolean {
+        val flag = if (enabled) "1" else "0"
+        return runShell("settings put system accelerometer_rotation $flag")
+    }
+
+    override fun setDndEnabled(enabled: Boolean): Boolean {
+        val mode = if (enabled) "on" else "off"
+        return runShell("cmd notification set_dnd $mode")
+    }
+
+    override fun setLowPowerModeEnabled(enabled: Boolean): Boolean {
+        val flag = if (enabled) "1" else "0"
+        return runShell("settings put global low_power $flag")
+    }
+
+    override fun setScreenBrightness(value0To255: Int): Boolean {
+        val clamped = value0To255.coerceIn(1, 255)
+        runShell("settings put system screen_brightness_mode 0")
+        return runShell("settings put system screen_brightness $clamped")
+    }
+
+    override fun expandStatusBarPanel(settingsPanel: Boolean): Boolean {
+        val cmd = if (settingsPanel) "expand-settings" else "expand-notifications"
+        return runShell("cmd statusbar $cmd")
+    }
+
+    override fun getQuickSystemState(): String {
+        val wifi = runShellOutput("settings get global wifi_on") == "1"
+        val data = runShellOutput("settings get global mobile_data") != "0"
+        val bt = runShellOutput("settings get global bluetooth_on") == "1"
+        val airplane = runShellOutput("settings get global airplane_mode_on") == "1"
+        val dark = runShellOutput("cmd uimode night").contains("yes", ignoreCase = true)
+        val rotate = runShellOutput("settings get system accelerometer_rotation") == "1"
+        val dndRaw = runShellOutput("settings get global zen_mode")
+        val dnd = dndRaw.toIntOrNull()?.let { it > 0 } ?: false
+        val lowPower = runShellOutput("settings get global low_power") == "1"
+        val brightness = runShellOutput("settings get system screen_brightness").toIntOrNull() ?: 160
+        return listOf(wifi, data, bt, airplane, dark, rotate, dnd, lowPower, brightness)
+            .joinToString(",")
+    }
+
     override fun setStatusBarIconBlacklist(blacklistCsv: String): Boolean {
         val sanitized = blacklistCsv.replace("\"", "").trim()
         return if (sanitized.isEmpty()) {
@@ -72,6 +118,18 @@ class PrivilegedUserService @Keep constructor() : IPrivilegedBridge.Stub() {
         if (!isValidPackageName(packageName)) return false
         if (!permission.matches(Regex("^[a-zA-Z0-9._]+$"))) return false
         return runShell("pm grant $packageName $permission")
+    }
+
+    override fun grantSpecialAppOp(packageName: String, appOp: String, mode: String): Boolean {
+        if (!isValidPackageName(packageName)) return false
+        if (!appOp.matches(Regex("^[A-Z0-9_]+$"))) return false
+        if (mode !in setOf("allow", "ignore", "deny", "default")) return false
+        return runShell("appops set $packageName $appOp $mode")
+    }
+
+    override fun allowNotificationListener(componentName: String): Boolean {
+        if (!componentName.matches(Regex("^[a-zA-Z0-9._/]+$"))) return false
+        return runShell("cmd notification allow_listener $componentName")
     }
 
     override fun destroy() {
